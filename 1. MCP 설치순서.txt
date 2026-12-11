@@ -1,0 +1,37 @@
+제미나이야. 
+
+단계1의 나의 정보를 단계2의 claude.json 파일 최종 정보로 변환해서
+0.  Claude Code CLI MCP json 경로에 파일에 적용해줘
+
+***************************단계 1 .나의 정보                ***********************************
+0. 본인컴퓨터:  ************
+0.  Claude Code CLI MCP json 경로:  c:\users\************\.claude.json 파일 열기
+
+1. 프로젝트 경로 : C:/myAISky
+
+
+
+***************************단계 2. .claude.json 파일 최종 ***********************************
+
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "cmd",
+      "args": [
+        "/c",
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "C:/myAISky"
+      ]
+    },
+    "sqlite": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-server-sqlite",
+        "C:/myAISky/myDB.db"
+      ]
+    }
+  }
+}
