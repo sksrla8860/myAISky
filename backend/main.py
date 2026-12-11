@@ -69,15 +69,20 @@ def fetch_kma_weather(nx: int = 55, ny: int = 127) -> dict:
     }
 
     try:
-        resp = requests.get(KMA_ENDPOINT, params=params, timeout=5)
+        resp = requests.get(KMA_ENDPOINT, params=params, timeout=10)
+        if resp.status_code == 403:
+            raise requests.HTTPError("403 Forbidden: KMA 인증키 또는 활용신청 상태 확인 필요", response=resp)
         resp.raise_for_status()
+
         items = resp.json()["response"]["body"]["items"]["item"]
         parsed = {item["category"]: item["obsrValue"] for item in items}
 
-        temperature = round(float(parsed.get("T1H", 0.0)), 1)
-        condition = PTY_MAP.get(str(parsed.get("PTY", "0")), "맑음")
-        humidity = int(float(parsed.get("REH", 0)))
-        wind_speed = round(float(parsed.get("WSD", 0.0)), 1)
+        temperature = float(parsed.get("T1H", 18.5))
+        humidity = int(float(parsed.get("REH", 45)))
+        wind_speed = float(parsed.get("WSD", 2.0))
+        pty = str(parsed.get("PTY", "0"))
+        condition_map = {"0": "맑음", "1": "비", "2": "비/눈", "3": "눈", "5": "빗방울", "6": "빗방울눈날림", "7": "눈날림"}
+        condition = condition_map.get(pty, "맑음")
 
         saved = insert_weather_log(temperature=temperature, condition=condition)
         return {
@@ -90,8 +95,29 @@ def fetch_kma_weather(nx: int = 55, ny: int = 127) -> dict:
             "base_time": base_time,
             "source": "Korea Meteorological Administration (KMA)",
         }
+
     except Exception as exc:
-        saved = insert_weather_log(temperature=18.5, condition="맑음 (Fallback)")
+        err_label = f"HTTP {exc.response.status_code}" if isinstance(exc, requests.HTTPError) and exc.response is not None else type(exc).__name__
+        print(f"[CACHE FALLBACK] KMA API 예외 ({err_label}): {exc}")
+
+        recent_logs = fetch_weather_logs(limit=1)
+        if recent_logs:
+            latest = recent_logs[0]
+            return {
+                "id": latest["id"],
+                "temperature": latest["temperature"],
+                "condition": f"{latest['condition']} (Cached)",
+                "timestamp": latest["timestamp"],
+                "humidity": 45,
+                "wind_speed": 2.0,
+                "nx": nx,
+                "ny": ny,
+                "base_date": base_date,
+                "base_time": base_time,
+                "source": f"SQLite Cache ({err_label})",
+            }
+
+        saved = insert_weather_log(temperature=18.5, condition="맑음 (Default Fallback)")
         return {
             **saved,
             "humidity": 45,
@@ -100,7 +126,7 @@ def fetch_kma_weather(nx: int = 55, ny: int = 127) -> dict:
             "ny": ny,
             "base_date": base_date,
             "base_time": base_time,
-            "source": f"Fallback ({type(exc).__name__})",
+            "source": f"Default Fallback ({err_label})",
         }
 
 

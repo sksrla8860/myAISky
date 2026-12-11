@@ -198,7 +198,7 @@
           <button onclick="generateReport()" class="bg-gray-800 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-gray-900 transition shadow-sm cursor-pointer">
             리포트 생성
           </button>
-          <button onclick="loadDbLogs()" class="secondary-btn px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
+          <button id="refresh-logs-btn" onclick="loadDbLogs(true)" class="secondary-btn px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
             로그 새로고침
           </button>
         </div>
@@ -223,9 +223,15 @@
 
     applyTheme(localStorage.getItem('myaisky-theme') || 'light');
 
-    async function loadDbLogs() {
-      const res = await fetch('/api/logs?limit=12');
-      const data = await res.json();
+    async function loadDbLogs(manual = false) {
+      const btn = document.getElementById('refresh-logs-btn');
+      if (manual && btn) {
+        btn.disabled = true;
+        btn.textContent = '조회 중...';
+      }
+      try {
+        const res = await fetch(`/api/logs?limit=12&_t=${Date.now()}`, { cache: 'no-store' });
+        const data = await res.json();
       const box = document.getElementById('agent-log-box');
       if (!data.logs || data.logs.length === 0) {
         box.innerHTML = '<p class="text-gray-400">[Agent_01] 저장된 로그가 없습니다.</p>';
@@ -233,7 +239,13 @@
       }
       box.innerHTML = data.logs.map(row =>
         `<p><span class="text-emerald-400">[#${row.id}]</span> <span class="text-gray-400">${row.timestamp.split(' ')[1]}</span> Agent_01 [Korea Meteorological Administration (KMA)]: <strong>${row.temperature}°C</strong> · ${row.condition} 적재 완료</p>`
-      ).join('') + '<p class="text-emerald-400 animate-pulse">_</p>';
+      ).join('') + `<p class="text-emerald-400 animate-pulse">_ (총 ${data.logs.length}건 최신 조회됨)</p>`;
+      } finally {
+        if (manual && btn) {
+          btn.disabled = false;
+          btn.textContent = '로그 새로고침';
+        }
+      }
     }
 
     async function syncWeather() {
