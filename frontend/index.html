@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>myAISky - AI 기상 및 에이전트 모니터링</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+KR:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --font-main: 'Noto Sans KR', sans-serif;
+      --bg-overlay: rgba(255, 255, 255, 0.08);
+      --card-bg: rgba(248, 245, 238, 0.88);
+      --card-border: rgba(255, 255, 255, 0.35);
+      --text-main: #1f2937;
+      --text-sub: #6b7280;
+    }
+    [data-theme="dark"] {
+      --font-main: 'JetBrains Mono', 'Noto Sans KR', monospace;
+      --bg-overlay: rgba(10, 15, 28, 0.65);
+      --card-bg: rgba(24, 31, 46, 0.90);
+      --card-border: rgba(148, 163, 184, 0.22);
+      --text-main: #f3f4f6;
+      --text-sub: #9ca3af;
+    }
+    body {
+      margin: 0; padding: 0; font-family: var(--font-main); color: var(--text-main);
+      background-image: linear-gradient(var(--bg-overlay), var(--bg-overlay)), url('/static/sky.jpg');
+      background-size: cover; background-position: center; background-attachment: fixed; min-height: 100vh;
+    }
+    .glass-card {
+      background: var(--card-bg); backdrop-filter: blur(12px); border-radius: 1rem;
+      box-shadow: 0 8px 32px rgba(31, 38, 135, 0.15); border: 1px solid var(--card-border);
+    }
+    .text-sub { color: var(--text-sub); }
+    .dark-panel { background-color: #16181d; color: #e0e0e0; border: 1px solid rgba(255, 255, 255, 0.1); }
+    .status-badge { background-color: #10b981; color: white; padding: 5px 14px; border-radius: 9999px; font-size: 0.75rem; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="container mx-auto px-4 py-8 max-w-6xl">
+    <header class="flex flex-wrap justify-between items-center gap-4 mb-8">
+      <div>
+        <h1 class="text-4xl font-bold text-white drop-shadow-lg">myAISky</h1>
+        <p class="text-white opacity-90 text-sm mt-1">기상청 초단기실황(nx=55, ny=127) & SQLite 실시간 모니터링</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <button id="theme-toggle" onclick="toggleTheme()" class="glass-card px-4 py-1.5 text-sm font-semibold cursor-pointer">🌙 다크모드</button>
+        <span class="status-badge">24/7 샌드박스 활성화</span>
+      </div>
+    </header>
+
+    <main class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="glass-card p-5 text-center">
+          <p class="text-xs text-sub font-semibold">실시간 기온 (서울)</p>
+          <p id="stat-temp" class="text-3xl font-bold text-blue-500 mt-1">--°C</p>
+        </div>
+        <div class="glass-card p-5 text-center">
+          <p class="text-xs text-sub font-semibold">기상 상태</p>
+          <p id="stat-cond" class="text-3xl font-bold mt-1">조회 중</p>
+        </div>
+        <div class="glass-card p-5 text-center">
+          <p class="text-xs text-sub font-semibold">습도 / 풍속</p>
+          <p id="stat-sub" class="text-2xl font-bold mt-2">--% · --m/s</p>
+        </div>
+        <div class="glass-card p-5 text-center">
+          <p class="text-xs text-sub font-semibold">SQLite 저장 ID</p>
+          <p id="stat-db-id" class="text-3xl font-bold text-emerald-500 mt-1">#-</p>
+        </div>
+      </div>
+
+      <div class="lg:col-span-2 glass-card p-7">
+        <div class="flex justify-between items-center mb-4">
+          <h2 class="text-xl font-bold">기상청 실시간 분석 리포트</h2>
+          <span id="meta-source" class="text-xs text-sub">데이터 대기 중</span>
+        </div>
+        <div class="space-y-4">
+          <div class="flex justify-between items-center text-sm">
+            <span>체감 열지수 게이지</span>
+            <span id="base-info" class="font-semibold text-sub">기준시각: -</span>
+          </div>
+          <div class="w-full bg-gray-300/60 rounded-full h-3 overflow-hidden">
+            <div id="temp-bar" class="bg-blue-600 h-3 rounded-full transition-all duration-500" style="width: 50%"></div>
+          </div>
+          <p id="analysis-text" class="text-sm text-sub">기상청 VilageFcstInfoService_2.0 초단기실황 데이터를 불러오고 있습니다.</p>
+        </div>
+      </div>
+
+      <div class="dark-panel p-6 rounded-2xl shadow-xl flex flex-col justify-between">
+        <div>
+          <h2 class="text-lg font-bold mb-3 text-white">SQLite 적재 실시간 로그</h2>
+          <div id="agent-log-box" class="font-mono text-xs space-y-2 h-56 overflow-y-auto pr-1">
+            <p class="text-gray-400">[INIT] weather_logs.db 연결 대기 중...</p>
+          </div>
+        </div>
+        <p class="text-[11px] text-gray-500 mt-3">Table: weather_logs (id, temperature, condition, timestamp)</p>
+      </div>
+
+      <div class="lg:col-span-3 glass-card p-6">
+        <div class="flex flex-wrap justify-between items-center gap-4">
+          <div>
+            <h2 class="text-base font-bold">수동 제어 패널</h2>
+            <p class="text-xs text-sub">기상청 API 즉시 수집 및 SQLite DB 이력 새로고침</p>
+          </div>
+          <div class="flex flex-wrap gap-3">
+            <button id="sync-btn" onclick="syncWeather()" class="bg-blue-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-700 transition cursor-pointer">
+              기상청 데이터 동기화 및 DB 적재
+            </button>
+            <button onclick="loadDbLogs()" class="bg-gray-800 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-gray-900 transition cursor-pointer">
+              DB 로그 새로고침
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      document.getElementById('theme-toggle').textContent = theme === 'dark' ? '☀️ 화이트모드' : '🌙 다크모드';
+      localStorage.setItem('myaisky-theme', theme);
+    }
+    function toggleTheme() {
+      applyTheme((document.documentElement.getAttribute('data-theme') || 'light') === 'light' ? 'dark' : 'light');
+    }
+    applyTheme(localStorage.getItem('myaisky-theme') || 'light');
+
+    async function loadDbLogs() {
+      const res = await fetch('/api/logs?limit=12');
+      const data = await res.json();
+      const box = document.getElementById('agent-log-box');
+      if (!data.logs || data.logs.length === 0) {
+        box.innerHTML = '<p class="text-gray-400">[EMPTY] 아직 적재된 기상 데이터가 없습니다.</p>';
+        return;
+      }
+      box.innerHTML = data.logs.map(row =>
+        `<p><span class="text-emerald-400">[#${row.id}]</span> ${row.timestamp} · <strong>${row.temperature}°C</strong> (${row.condition})</p>`
+      ).join('');
+    }
+
+    async function syncWeather() {
+      const btn = document.getElementById('sync-btn');
+      btn.disabled = true;
+      btn.textContent = '기상청 API 조회 중...';
+      try {
+        const res = await fetch('/api/weather');
+        const data = await res.json();
+        document.getElementById('stat-temp').textContent = `${data.temperature}°C`;
+        document.getElementById('stat-cond').textContent = data.condition;
+        document.getElementById('stat-sub').textContent = `${data.humidity}% · ${data.wind_speed}m/s`;
+        document.getElementById('stat-db-id').textContent = `#${data.id}`;
+        document.getElementById('meta-source').textContent = data.source;
+        document.getElementById('base-info').textContent = `격자(${data.nx}, ${data.ny}) · 발표 ${data.base_date} ${data.base_time}`;
+        document.getElementById('analysis-text').textContent =
+          `수집 시각 ${data.timestamp} 기준 서울 기온은 ${data.temperature}°C, 상태는 '${data.condition}'이며 SQLite DB(#${data.id})에 저장되었습니다.`;
+        const pct = Math.min(100, Math.max(5, ((data.temperature + 10) / 50) * 100));
+        document.getElementById('temp-bar').style.width = `${pct}%`;
+        await loadDbLogs();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '기상청 데이터 동기화 및 DB 적재';
+      }
+    }
+
+    syncWeather();
+  </script>
+</body>
+</html>
