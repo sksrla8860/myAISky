@@ -16,6 +16,7 @@ IMAGES_DIR = BASE_DIR / "images"
 FRONTEND_DIR.mkdir(parents=True, exist_ok=True)
 IMAGES_DIR.mkdir(parents=True, exist_ok=True)
 
+app.mount("/images", StaticFiles(directory=str(IMAGES_DIR)), name="images")
 app.mount("/static", StaticFiles(directory=str(IMAGES_DIR)), name="static")
 app.mount("/frontend", StaticFiles(directory=str(FRONTEND_DIR)), name="frontend")
 
@@ -87,7 +88,7 @@ def fetch_kma_weather(nx: int = 55, ny: int = 127) -> dict:
             "ny": ny,
             "base_date": base_date,
             "base_time": base_time,
-            "source": "기상청 초단기실황 (KMA)",
+            "source": "Korea Meteorological Administration (KMA)",
         }
     except Exception as exc:
         saved = insert_weather_log(temperature=18.5, condition="맑음 (Fallback)")
